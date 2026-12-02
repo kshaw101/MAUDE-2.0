@@ -18,11 +18,13 @@ if not hasattr(_event_pipeline, 'answer_from_text'):
     importlib.reload(_event_pipeline)
 from event_pipeline import (FIELDS, CONCERNS, QUESTIONS, empty_facts, extract_event, apply_answers,
                             draft_event, render_draft, confirm_device, answer_from_text)
-from provider_data import load_reports, train_public, find_devices, identification_basis, match_basis
+from provider_data import load_reports, train_public, match_basis
+from provider_ui import style_page, brand, stepper, device_note, fact_summary, working
 
 ROOT = Path(__file__).parent
 load_dotenv(ROOT / '.env')
-st.set_page_config(page_title='Device Insight | Event documentation', page_icon='📝', layout='centered')
+st.set_page_config(page_title='Device Insight | Document a device event', page_icon='▤', layout='centered')
+style_page()
 state = st.session_state
 state.setdefault('step', 1)
 if 'workspace' not in state:
@@ -30,19 +32,19 @@ if 'workspace' not in state:
 # Detach only HIDDEN widget keys from Streamlit cleanup. Reassigning a visible
 # widget's key can override a newly submitted form value in supported releases.
 active_step = state['step']
-in_overview = state.get('workspace') == 'Project overview / setup'
+in_overview = state.get('workspace') != 'Document an event'
 for saved_key in list(state):
     preserve = ((saved_key in ('event_description', 'concern', 'event_consent') and (active_step != 2 or in_overview))
                 or (saved_key == 'draft_text' and (active_step != 4 or in_overview))
                 or (saved_key == 'session_api_key' and not in_overview)
-                or (saved_key in ('manual_device', 'manual_company', 'lot_number', 'company_search', 'device_search') and (active_step != 1 or in_overview))
+                or (saved_key in ('manual_device', 'manual_company', 'lot_number') and (active_step != 1 or in_overview))
                 or (saved_key.startswith('follow_') and (active_step != 3 or in_overview))
-                or (saved_key.startswith('history_') and (active_step == 1 or in_overview)))
+                or (saved_key.startswith('history_') and state.get('workspace') != 'Historical reports'))
     if preserve:
         state[saved_key] = state[saved_key]
 
 
-@st.cache_resource(show_spinner='Preparing historical report topics…')
+@st.cache_resource(show_spinner=False)
 def train(csv_bytes):
     return train_public(csv_bytes, 5)
 
@@ -66,7 +68,7 @@ def error_message(exc):
 
 
 def invalidate_event():
-    for key in ('extraction', 'draft_text', 'draft_ready', 'review_facts'):
+    for key in ('extraction', 'draft_text', 'draft_ready', 'draft_notice', 'review_facts'):
         state.pop(key, None)
     for key in list(state):
         if key.startswith(('follow_', 'review_')):
@@ -74,59 +76,71 @@ def invalidate_event():
 
 
 def historical():
-    with st.expander('View similar MAUDE reports · optional'):
-        st.caption('Historical evidence stays separate from your event draft. Counts do not establish causation, failure rates, or comparative safety.')
+    with st.container():
         try:
             base = load_reports()
         except (OSError, ValueError, pd.errors.ParserError) as exc:
-            st.info('Historical data is unavailable. Documentation still works. See Project overview / setup for the prepared CSV format.')
+            st.info('The report sample is unavailable. You can still document your event.')
             return
-        st.caption(f'{len(base)} reports in the configured local subset. Convenience sample, provenance unverified. This extract is not a recency-ranked feed: event and receipt dates and event types were not loaded.')
+        st.caption(f'{len(base)} reports in a limited sample, not a complete or current feed. Source provenance has not been verified; event dates and exact model identifiers are unavailable. Counts cannot show failure rates or which device is safer.')
         try:
-            df, vec, matrix, _, _ = train(base.to_csv(index=False).encode())
+            with working('Opening the report sample…', 'Preparing the search index and report topics.'):
+                df, vec, matrix, _, _ = train(base.to_csv(index=False).encode())
         except ValueError as exc:
             st.warning(str(exc))
             return
-        theme = st.selectbox('Optional text topic', ['All topics'] + sorted(df.theme.unique()), key='history_theme')
         with st.form('historical_search'):
-            query = st.text_input('Historical report search', key='history_query', max_chars=500, help='Enter general device or concern terms. Do not copy patient information.')
-            run = st.form_submit_button('Search historical reports')
+            company = st.text_input('Company name', key='history_company', max_chars=200, placeholder='e.g. Medtronic · leave blank to search all companies')
+            query = st.text_input('Device or keywords', key='history_query', max_chars=500, placeholder='e.g. pump, battery, or screen')
+            with st.expander('Filter by report topic'):
+                theme = st.selectbox('Report topic', ['All topics'] + sorted(df.theme.unique()), key='history_theme')
+            run = st.form_submit_button('Search reports', type='primary')
         if run:
             state.pop('history_answer', None)
-            if not query.strip():
+            if not query.strip() and not company.strip():
                 state['history_result'] = []
-                st.info('Enter a report search term.')
+                state['history_signature'] = {'query': '', 'theme': theme, 'company': ''}
+                st.info('Enter a company name or a few search words.')
             else:
                 mask = df.theme.eq(theme) if theme != 'All topics' else pd.Series(True, index=df.index)
+                if company.strip():
+                    mask &= df.manufacturer.str.contains(company.strip(), case=False, regex=False)
                 scope = df[mask].reset_index(drop=True)
                 subset_matrix = matrix[df.index[mask].to_numpy()]
-                hits = search_reports(scope, vec, subset_matrix, query, 8) if len(scope) else scope
+                with working('Searching the sample…', 'Checking company names and report text.'):
+                    hits = search_reports(scope, vec, subset_matrix, query, 8) if len(scope) else scope
                 state['history_result'] = hits.to_dict('records')
-                state['history_signature'] = {'query': query, 'theme': theme}
+                state['history_signature'] = {'query': query, 'theme': theme, 'company': company.strip()}
         hits = state.get('history_result')
         if hits is not None:
-            st.caption('Last explicit search: ' + json.dumps(state.get('history_signature', {})))
+            signature = state.get('history_signature', {})
+            st.caption('Showing results for: ' + ' · '.join(str(signature.get(k, '')) for k in ('company', 'query', 'theme') if signature.get(k)))
             if not hits:
-                st.info('No relevant lexical matches in the selected subset. This does not establish an absence of reports elsewhere.')
+                st.info('No matching reports in this sample. Reports may exist elsewhere; try fewer words or another company spelling.')
+            else:
+                st.subheader(f'{len(hits)} reports shown')
             for row in hits:
                 with st.expander(f"Report {row['report_id']} · {row['device']}"):
                     st.write('Company: ' + row['manufacturer'])
                     st.caption('Matching basis: ' + match_basis(row, state.get('confirmed_device', {'manufacturer': 'Unknown', 'device': 'Unknown'})))
-                    st.caption('TF-IDF cosine similarity: ' + str(round(row['similarity'], 3)) + ' · word overlap, not probability. Topic: ' + row['theme'])
-                    st.write('Source excerpt:')
-                    st.text(row['narrative'][:500])
-                    st.caption('Extractive excerpt, not an AI interpretation. Relevant dates unavailable in prepared schema.')
-                    st.text(row['narrative'])
+                    st.caption('Report topic: ' + row['theme'] + '. Results use word overlap, not a probability of device failure.')
+                    st.write(row['narrative'])
                     st.caption(row['source'])
-            consent = st.checkbox('Send this historical search question and retrieved public report text to OpenAI for a separate summary.', key='history_consent')
-            if st.button('Explain historical evidence with AI', disabled=not hits or not consent):
+            if not hits:
+                return
+            with st.expander('Get a summary of these reports'):
+                consent = st.checkbox('Send this search and retrieved public reports to OpenAI for a summary.', key='history_consent')
+                summarize = st.button('Summarize reports', disabled=not consent)
+            if summarize:
                 try:
                     # No provider event account is passed to this optional agent.
                     signature = state['history_signature']
                     mask = df.theme.eq(signature['theme']) if signature['theme'] != 'All topics' else pd.Series(True, index=df.index)
+                    if signature.get('company'):
+                        mask &= df.manufacturer.str.contains(signature['company'], case=False, regex=False)
                     scope = df[mask].reset_index(drop=True)
-                    with st.spinner('Searching and checking historical sources…'):
-                        state['history_answer'] = run_agent(client(), model(), signature['query'], scope, vec, matrix[df.index[mask].to_numpy()])
+                    with working('Reading the source reports…', 'Preparing a separate summary with report citations.'):
+                        state['history_answer'] = run_agent(client(), model(), signature['query'] or signature.get('company', ''), scope, vec, matrix[df.index[mask].to_numpy()])
                 except Exception as exc:
                     state.pop('history_answer', None)
                     st.error(error_message(exc))
@@ -152,7 +166,7 @@ def overview():
     st.write('A healthcare provider may know what happened but still need a clear way to document observations, uncertainty, and missing details. This class prototype turns a short account into an editable event draft. Historical reports are optional context.')
     st.markdown('**Successful interaction:** the provider reviews and corrects factual details, sees unanswered or unknown information, and downloads an editable event documentation draft.')
     st.button('Open provider workflow', type='primary', on_click=lambda: state.update(workspace='Document an event'))
-    st.markdown('**How to use:** confirm a device or continue with unknown details → choose a concern → review extracted facts and answer gaps → edit and download the draft.')
+    st.markdown('**How to use:** enter device details → describe what happened → check the captured details → edit and download your draft. Use “Browse report sample” below for separate historical research.')
     st.markdown('**Example (fictional):** “During a training setup, the pump screen went blank. Patient effects are unknown. The device was set aside.” Use no patient-identifying information.')
     st.subheader('System diagram and workflow')
     system_diagram = ROOT.parent / 'figures' / 'provider_system.svg'
@@ -227,75 +241,88 @@ def overview():
         st.code('python -m streamlit run device-insight/provider_app.py\ncd device-insight\npython evaluate_ml.py\npython benchmark.py --run', language='bash')
 
 
-workspace = st.sidebar.radio('Workspace', ['Document an event', 'Project overview / setup'], key='workspace')
-st.sidebar.caption('Class prototype · no FDA submission. Download before leaving; session state is not permanent storage.')
+def footer():
+    with st.container(key='page_footer'):
+        links = st.columns(3)
+        for column, label, destination in zip(links,
+                ['Document an event', 'Browse report sample', 'About this project'],
+                ['Document an event', 'Historical reports', 'Project overview / setup']):
+            with column:
+                st.button(label, key='nav_' + destination,
+                          on_click=lambda value=destination: state.update(workspace=value))
+    st.html('<p class="di-note">Class prototype · Draft only, not an FDA submission. Leave out patient names, exact dates, contact details, and identifying numbers.</p>')
+
+
+def back(label, destination):
+    with st.container(key='back_button'):
+        if st.button('← ' + label):
+            state['step'] = destination
+            st.rerun()
+
+
+brand()
+workspace = state['workspace']
 if workspace == 'Project overview / setup':
     overview()
+    if state.get('extraction'):
+        with st.expander('Current session · technical details'):
+            st.json(state.get('review_facts', state['extraction'])['trace'])
+    footer()
+    st.stop()
+if workspace == 'Historical reports':
+    st.title('Browse the report sample')
+    st.write('Explore historical device reports by company or a few descriptive words. These reports stay separate from your event draft.')
+    historical()
+    footer()
     st.stop()
 
-st.title('Document a device event')
-st.write('Capture your observations, clarify missing details, and prepare a draft for review.')
-st.caption('Provider draft only. Leave out names, exact dates, contact details, serial numbers, and other identifying information. This is not a complete official reporting form.')
-steps = ['Find device', 'Select concern', 'Answer missing details', 'Review and export']
 step = state['step']
-st.progress(step / 4, text=f'Step {step} of 4 · {steps[step-1]}')
+stepper(step)
+field_labels = {'observed_behavior': 'What the device did', 'timing': 'When it happened',
+                'use_context': 'How it was being used', 'patient_effect': 'Patient effects',
+                'device_outcome': 'What happened afterward'}
 
 if step == 1:
-    st.subheader('Find and confirm the device')
-    st.write('Enter what you know. Unknown details do not block documentation.')
+    st.title('Document a device event.')
+    st.write('Describe what happened, check the details, and download a draft for your records.')
     with st.form('unknown_device'):
-        maker = st.text_input('Company name', key='manual_company', max_chars=200, placeholder='Company name, or leave blank if unknown')
-        label = st.text_input('Device / model name', key='manual_device', max_chars=200, placeholder='Name as you know it, if available')
-        lot = st.text_input('Lot / batch number (optional)', key='lot_number', max_chars=120, help='A manufacturing batch identifier, if applicable. Do not enter a patient identifier or individual device serial number. Kept in your draft; not sent to the drafting model.')
-        if st.form_submit_button('Continue with these details', type='primary'):
-            confirm_device(state, {'manufacturer': maker.strip() or 'Unknown', 'device': label.strip() or 'Unknown', 'lot_number': lot.strip() or 'Not provided', 'basis': 'Provider-entered details; exact model not independently verified'})
+        st.subheader('Which device was involved?')
+        st.caption('Enter what you know. You can leave unknown details blank.')
+        maker = st.text_input('Company name', key='manual_company', max_chars=200, placeholder='e.g. the manufacturer on the label')
+        label = st.text_input('Device or model name', key='manual_device', max_chars=200, placeholder='e.g. the product name on the device')
+        lot = st.text_input('Lot or batch number (optional)', key='lot_number', max_chars=120,
+                            placeholder='Leave blank if unavailable',
+                            help='A manufacturing batch number, not a serial number or patient identifier. It stays in your draft and is not sent to OpenAI.')
+        if st.form_submit_button('Continue', type='primary'):
+            device = {'manufacturer': maker.strip() or 'Unknown', 'device': label.strip() or 'Unknown',
+                      'lot_number': lot.strip() or 'Not provided',
+                      'basis': 'Provider-entered details; exact model not independently verified'}
+            if state.get('confirmed_device') != device:
+                state.pop('draft_notice', None)
+            confirm_device(state, device)
             st.rerun()
-    st.caption('You can document an event even when the device is absent from the historical dataset.')
-    try:
-        base = load_reports()
-    except (OSError, ValueError, pd.errors.ParserError):
-        base = pd.DataFrame(columns=['manufacturer', 'device'])
-        st.info('Device lookup is unavailable. You can continue with unknown details.')
-    with st.expander('Look up a source device label · optional'):
-        with st.form('find_device'):
-            company = st.text_input('Company search', key='company_search', max_chars=200)
-            device_query = st.text_input('Device search', key='device_search', max_chars=200)
-            find = st.form_submit_button('Find device')
-    if find:
-        state['device_matches'] = find_devices(base, company, device_query) if company.strip() or device_query.strip() else []
-    choices = state.get('device_matches', [])
-    if choices:
-        chosen = st.selectbox('Matching source device labels', range(len(choices)), format_func=lambda n: choices[n]['manufacturer'] + ' · ' + choices[n]['device'], key='device_choice')
-        selected = choices[chosen]
-        st.write('Company: ' + selected['manufacturer'])
-        st.write('Device label: ' + selected['device'])
-        st.caption(identification_basis(selected['device']))
-        if st.button('Confirm this device label', type='primary'):
-            confirm_device(state, dict(selected, basis=identification_basis(selected['device'])))
-            st.rerun()
-    elif 'device_matches' in state:
-        st.info('No source labels found. Try fewer words, or continue with unknown details.')
 
 elif step == 2:
     d = state['confirmed_device']
-    st.subheader('What happened?')
-    st.caption(d['device'] + ' · ' + d['manufacturer'] + ' · ' + d['basis'])
-    concern = st.selectbox('Concern', CONCERNS, key='concern')
-    description = st.text_area('Brief factual event description', key='event_description', max_chars=5000, height=260,
-                               placeholder='Describe what you observed, in your own words. Uncertainty is okay.',
-                               help='Include observations rather than a diagnosis or cause. Do not include patient-identifying details.')
-    st.caption('Helpful details, if known: what the device did; when during use; any observed patient effects; what happened to the device afterward. You do not need to fill every detail now.')
-    with st.expander('Writing guidance · optional'):
-        st.write('Use your own observations and preserve uncertainty. For example: “The screen went blank during setup. I do not know whether any patient effect occurred.” Avoid names, exact dates, medical record numbers, contact details, and individual device serial numbers.')
-        st.caption('The app checks gaps after you choose the AI action. It does not make model calls while you type. Streamlit saves edits when you leave the box or use Ctrl+Enter / the displayed apply shortcut.')
-    consent = st.checkbox('I removed identifying information and agree to send this account and device details to OpenAI for drafting.', key='event_consent')
-    analyze = st.button('Find missing details with AI', type='primary')
-    manual = st.button('Continue with manual documentation')
+    st.title('What happened?')
+    st.write('Start with what you saw. It is okay if some details are unknown.')
+    device_note(d)
+    with st.form('event_account'):
+        concern = st.selectbox('Main concern', CONCERNS, key='concern')
+        description = st.text_area('Describe the event', key='event_description', max_chars=5000, height=220,
+                                   placeholder='For example: The screen went blank during setup. The device was set aside. I do not know whether a patient was affected.')
+        st.caption('If known: what the device did, when during use, any patient effects, and what happened afterward. Leave out identifying information.')
+        consent = st.checkbox('I removed identifying details and agree to send this description and device details to OpenAI to prepare a draft.', key='event_consent')
+        analyze = st.form_submit_button('Check details', type='primary')
+        st.caption('Use Ctrl+Enter (⌘+Enter on Mac) in the description box to continue. Enter adds a new line.')
+        with st.expander('Prefer to fill in the details yourself?'):
+            st.caption('Continue without sending your description to OpenAI.')
+            manual = st.form_submit_button('Continue without AI')
     if analyze or manual:
         if not description.strip():
-            st.error('Enter a brief account. Uncertainty is welcome.')
+            st.error('Describe what happened before continuing. Unknown details are okay.')
         elif analyze and not consent:
-            st.error('Confirm the data-sharing checkbox, or continue manually.')
+            st.error('Check the permission box, or choose “Continue without AI.”')
         else:
             invalidate_event()
             if manual:
@@ -305,7 +332,7 @@ elif step == 2:
                 st.rerun()
             else:
                 try:
-                    with st.spinner('Extracting your account and checking for gaps…'):
+                    with working('Checking your description…', 'Looking for details that still need your input.'):
                         result = extract_event(client(), model(), description, d, concern)
                     state['extraction'] = result
                     state['draft_mode'] = 'AI extraction with provider review'
@@ -313,98 +340,97 @@ elif step == 2:
                     st.rerun()
                 except Exception as exc:
                     st.error(error_message(exc))
-                    st.info('Your entered description is preserved. Retry or use manual documentation.')
-    if st.button('Back · change device'):
-        state['step'] = 1
-        st.rerun()
+                    st.info('Your description is still here. Try again, or continue without AI.')
+    back('Device details', 1)
 
 elif step == 3:
-    st.subheader('Review facts and fill the gaps')
+    st.title('Check the details.')
+    st.write('Review what was captured. Add only what you know before preparing your draft.')
     result = state['extraction']
-    st.caption(state['draft_mode'] + '. Quotes need review: an exact quote can still be assigned to the wrong field.')
-    for k, f in result['facts'].items():
-        if f['status'] != 'unanswered':
-            st.write(f"**{FIELDS[k]} · {f['status']}**")
-            st.text(f['value'])
+    if state['draft_mode'].startswith('Manual'):
+        st.caption('Manual entry. Your original description will be included in the draft.')
+    else:
+        st.caption('These details were extracted with AI. Check that each quote is in the right place.')
+    fact_summary(result['facts'], field_labels)
     for c in result['conflicts']:
-        st.warning(FIELDS[c['field']] + ' has conflicting statements: ' + ' / '.join(c['quotes']))
+        st.warning(field_labels[c['field']] + ' has conflicting details: ' + ' / '.join(c['quotes']))
     routed = {q['field']: q for q in result['routed_questions']}
-    st.caption('Answer only what you know. Type Unknown, No, or an observed detail. Leave blank to skip. More details and corrections are optional.')
     with st.form('followups'):
         answers = {}
         conflict_fields = {c['field'] for c in result['conflicts']}
-        for k, f in result['facts'].items():
-            state.setdefault('follow_text_' + k, '' if k in conflict_fields else f['value'])
-            def controls(field):
-                value = st.text_area('Detail / correction · ' + FIELDS[field], key='follow_text_' + field, max_chars=1500, height=80, placeholder='Observed detail, Unknown, No, or leave blank')
-                # Keep the extracted status if its quoted text was not changed.
-                return dict(f) if value == f['value'] and k not in conflict_fields else answer_from_text(value)
-            if k in routed:
-                visible_fields = list(routed)[:2]
-                if k in visible_fields or k in conflict_fields:
+
+        def controls(field):
+            fact = result['facts'][field]
+            state.setdefault('follow_text_' + field, '' if field in conflict_fields else fact['value'])
+            value = st.text_area(field_labels[field], key='follow_text_' + field, max_chars=1500,
+                                 height=80, placeholder='What you observed, Unknown, No, or leave blank')
+            return dict(fact) if value == fact['value'] and field not in conflict_fields else answer_from_text(value)
+
+        if routed:
+            st.subheader('A few details to fill in')
+            st.caption('Type “Unknown” if you do not know, “No” for a confirmed absence, or leave blank to skip.')
+            visible_fields = set(list(routed)[:2]) | conflict_fields
+            for k in routed:
+                if k in visible_fields:
                     st.write(routed[k]['text'])
                     answers[k] = controls(k)
-                else:
-                    with st.expander('Optional detail · ' + FIELDS[k]):
+            other_fields = [k for k in routed if k not in visible_fields]
+            if other_fields:
+                with st.expander('Other missing details (optional)'):
+                    for k in other_fields:
                         st.write(routed[k]['text'])
                         answers[k] = controls(k)
-            else:
-                with st.expander('Correct ' + FIELDS[k]):
+        else:
+            st.write('Everything in this checklist has an answer. You can still correct it below.')
+        captured = [k for k in result['facts'] if k not in routed]
+        if captured:
+            with st.expander('Edit captured details'):
+                for k in captured:
                     answers[k] = controls(k)
-        next_step = st.form_submit_button('Review event draft', type='primary')
+        next_step = st.form_submit_button('Prepare draft', type='primary')
     if next_step:
         try:
-            # An unresolved conflict must be explicitly described or marked Unknown, never skipped.
             for c in result['conflicts']:
                 if answers[c['field']]['status'] == 'unanswered':
-                    raise ValueError('Clarify the conflicting field or explicitly choose Unknown.')
+                    raise ValueError('Clarify the conflicting detail, or type Unknown before continuing.')
             updated = apply_answers(result, answers)
             changed = state.get('review_facts', {}).get('facts') != updated['facts']
             state['review_facts'] = updated
             if changed or 'draft_text' not in state:
+                state.pop('draft_notice', None)
                 state['draft_text'] = render_draft(state['confirmed_device'], state['concern'], state['event_description'], updated['facts'])
                 state['draft_ready'] = False
+                if state['draft_mode'].startswith('AI') and state.get('event_consent'):
+                    try:
+                        with working('Preparing your draft…', 'Keeping your observations and uncertainty intact.'):
+                            segments = draft_event(client(), model(), updated)
+                        state['draft_text'] = render_draft(state['confirmed_device'], state['concern'], state['event_description'], updated['facts'], segments)
+                        state['draft_ready'] = True
+                        updated['trace'] += [{'stage': 'update', 'decision': 'Provider answers confirmed'}, {'stage': 'draft', 'decision': 'Live model arrangement; all segments checked for exact fact fidelity'}]
+                    except Exception as exc:
+                        state['draft_notice'] = error_message(exc) + ' Your factual draft is available below; AI wording was not used.'
             state['step'] = 4
             st.rerun()
         except ValueError as exc:
             st.error(str(exc))
-    with st.expander('Inspect documentation workflow · optional'):
-        st.json(result['trace'])
-    if st.button('Back · edit account'):
-        state['step'] = 2
-        st.rerun()
+    back('Your description', 2)
 
 else:
-    st.subheader('Review and export your draft')
-    st.caption('Draft only. Downloading does not submit anything to FDA or your institution. Review every fact before sharing. Historical report text is excluded.')
-    if not state.get('draft_ready'):
-        st.info('The factual template below is ready for manual editing. AI arrangement is optional and uses only the confirmed checklist; it cannot add words to the facts.')
-        if st.button('Arrange confirmed facts with AI', disabled=not state.get('event_consent', False)):
-            try:
-                with st.spinner('Arranging confirmed facts and checking the draft…'):
-                    segments = draft_event(client(), model(), state['review_facts'])
-                state['draft_text'] = render_draft(state['confirmed_device'], state['concern'], state['event_description'], state['review_facts']['facts'], segments)
-                state['draft_ready'] = True
-                state['review_facts']['trace'] += [{'stage': 'update', 'decision': 'Provider answers confirmed'}, {'stage': 'draft', 'decision': 'Live model arrangement; all segments checked for exact fact fidelity'}]
-                st.rerun()
-            except Exception as exc:
-                st.error(error_message(exc))
-                st.info('Your manual draft remains available. No model output replaced it.')
-    draft = st.text_area('Editable event documentation draft', key='draft_text', height=520)
+    st.title('Your draft is ready.')
+    st.write('Read it through, make any changes, and download a copy for your records.')
+    if state.get('draft_notice'):
+        st.warning(state['draft_notice'])
+    st.caption('Draft only. Nothing has been sent to FDA or your institution. Historical report text is excluded.')
+    draft = st.text_area('Edit your draft', key='draft_text', height=440)
+    st.download_button('Download draft', draft, 'device-event-draft.txt', 'text/plain', type='primary')
+    st.caption('Download before leaving. Your draft is kept only in this running session.')
     package = {'document_type': 'Event documentation draft', 'submitted': False, 'device': state['confirmed_device'],
                'concern': state['concern'], 'provider_account': state['event_description'], 'confirmed_checklist': state['review_facts']['facts'],
                'edited_draft': draft, 'mode': state['draft_mode'], 'ai_arrangement_checked': state.get('draft_ready', False),
                'note': 'Edited prose is provider-reviewed; checklist records confirmed fields before final prose edits. Historical evidence excluded.'}
-    st.download_button('Download event draft · JSON', json.dumps(package, indent=2, ensure_ascii=False), 'event-documentation-draft.json', 'application/json', type='primary')
-    st.caption('Drafts exist only in this browser’s running session. Download before closing, refreshing, or restarting.')
-    with st.expander('Inspect pipeline decisions · optional'):
-        st.json(state['review_facts']['trace'])
-    if st.button('Back · revise details'):
-        state['step'] = 3
-        st.rerun()
-    if st.button('Change device'):
-        state['step'] = 1
-        st.rerun()
+    with st.expander('Need a structured copy?'):
+        st.download_button('Download JSON', json.dumps(package, indent=2, ensure_ascii=False),
+                           'event-documentation-draft.json', 'application/json')
+    back('Check details', 3)
 
-if step > 1:
-    historical()
+footer()

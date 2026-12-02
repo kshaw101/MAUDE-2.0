@@ -110,9 +110,9 @@ class StreamlitProviderChecks(unittest.TestCase):
         self.assertEqual(len(app.exception), 0)
 
     def manual_intake(self, app):
-        self.click(app, 'Continue with these details')
+        self.click(app, 'Continue')
         app.text_area(key='event_description').set_value('The device screen froze during a training setup.')
-        self.click(app, 'Continue with manual documentation')
+        self.click(app, 'Continue without AI')
 
     def test_old_cached_pipeline_module_is_refreshed(self):
         import event_pipeline
@@ -129,58 +129,61 @@ class StreamlitProviderChecks(unittest.TestCase):
         app = self.app()
         self.manual_intake(app)
         app.text_area(key='follow_text_observed_behavior').set_value('The device screen froze.')
-        self.click(app, 'Review event draft')
+        self.click(app, 'Prepare draft')
         self.assertIn('The device screen froze.', app.text_area(key='draft_text').value)
         app.text_area(key='draft_text').set_value('Provider corrected draft.').run()
+        self.click(app, 'Browse report sample')
         app.selectbox(key='history_theme').set_value('All topics').run()
+        self.click(app, 'Document an event')
         self.assertEqual(app.text_area(key='draft_text').value, 'Provider corrected draft.')
-        self.click(app, 'Back · revise details')
+        self.click(app, '← Check details')
         self.assertEqual(app.text_area(key='follow_text_observed_behavior').value, 'The device screen froze.')
-        self.click(app, 'Review event draft')
+        self.click(app, 'Prepare draft')
         self.assertEqual(app.text_area(key='draft_text').value, 'Provider corrected draft.')
 
     def test_unknown_device_and_change_invalidates_but_keeps_account(self):
         app = self.app()
         self.manual_intake(app)
-        self.click(app, 'Back · edit account')
-        self.click(app, 'Back · change device')
+        self.click(app, '← Your description')
+        self.click(app, '← Device details')
         app.text_input(key='manual_device').set_value('Different device')
-        self.click(app, 'Continue with these details')
+        self.click(app, 'Continue')
         self.assertIn('screen froze', app.text_area(key='event_description').value)
         self.assertEqual(app.session_state['step'],2)
         with self.assertRaises(KeyError):
             _ = app.session_state['extraction']
 
-    def test_find_device_and_overview_navigation(self):
+    def test_company_entry_and_overview_navigation(self):
         app = self.app()
-        app.text_input(key='company_search').set_value('MEDTRONIC')
-        self.click(app, 'Find device')
-        self.assertTrue(any(s.label=='Matching source device labels' for s in app.selectbox))
-        self.click(app, 'Confirm this device label')
-        self.assertIn('exact model', app.session_state['confirmed_device']['basis'])
-        app.sidebar.radio[0].set_value('Project overview / setup').run(timeout=90)
-        self.assertEqual(len(app.exception),0)
+        app.text_input(key='manual_company').set_value('MEDTRONIC')
+        app.text_input(key='manual_device').set_value('Provider-entered pump')
+        self.click(app, 'Continue')
+        self.assertEqual(app.session_state['confirmed_device']['manufacturer'], 'MEDTRONIC')
+        self.assertIn('not independently verified', app.session_state['confirmed_device']['basis'])
+        self.click(app, 'About this project')
         self.click(app, 'Open provider workflow')
         self.assertEqual(app.session_state['step'],2)
+        self.click(app, '← Device details')
+        self.assertEqual(app.text_input(key='manual_company').value, 'MEDTRONIC')
 
     def test_failed_ai_preserves_account_and_offers_manual_path(self):
         app = self.app()
-        self.click(app,'Continue with these details')
+        self.click(app,'Continue')
         account = 'The device screen froze during a training setup.'
         app.text_area(key='event_description').set_value(account)
         app.checkbox(key='event_consent').set_value(True)
         app.session_state['session_api_key'] = 'sk-scripted-test-only'
         with patch('event_pipeline.extract_event', side_effect=ValueError('Unsupported extraction rejected.')):
-            self.click(app, 'Find missing details with AI')
+            self.click(app, 'Check details')
         self.assertEqual(app.session_state['step'],2)
         self.assertEqual(app.text_area(key='event_description').value,account)
         self.assertTrue(any('Unsupported extraction' in e.value for e in app.error))
-        self.click(app, 'Continue with manual documentation')
+        self.click(app, 'Continue without AI')
         self.assertEqual(app.session_state['step'],3)
 
     def test_scripted_ai_then_confirmation_and_grounded_arrangement(self):
         app = self.app()
-        self.click(app,'Continue with these details')
+        self.click(app,'Continue')
         account = 'The screen froze.'
         app.text_area(key='event_description').set_value(account)
         app.checkbox(key='event_consent').set_value(True)
@@ -189,13 +192,52 @@ class StreamlitProviderChecks(unittest.TestCase):
         result['facts']['observed_behavior'] = {'status':'reported','value':account}
         result.update(routed_questions=route_questions(result), trace=[{'stage':'extract','decision':'SCRIPTED TEST, not live'}])
         with patch('event_pipeline.extract_event', return_value=result):
-            self.click(app,'Find missing details with AI')
+            self.click(app,'Check details')
         self.assertEqual(app.session_state['step'],3)
-        self.click(app,'Review event draft')
         with patch('event_pipeline.draft_event', return_value={'segments':[{'field':'observed_behavior','text':account}]}):
-            self.click(app,'Arrange confirmed facts with AI')
+            self.click(app,'Prepare draft')
         self.assertTrue(app.session_state['draft_ready'])
         self.assertIn(account,app.text_area(key='draft_text').value)
+
+    def test_company_report_filter_and_no_match(self):
+        app = self.app()
+        self.click(app, 'Browse report sample')
+        app.text_input(key='history_company').set_value('MEDTRONIC')
+        self.click(app, 'Search reports')
+        rows = app.session_state['history_result']
+        self.assertGreater(len(rows), 0)
+        self.assertTrue(all('medtronic' in r['manufacturer'].casefold() for r in rows))
+        app.text_input(key='history_company').set_value('Fictional company zzzxyy')
+        self.click(app, 'Search reports')
+        self.assertEqual(app.session_state['history_result'], [])
+        self.assertTrue(any('No matching reports in this sample' in e.value for e in app.info))
+
+    def test_permission_required_and_pending_description_survives_manual_choice(self):
+        app = self.app()
+        self.click(app, 'Continue')
+        account = 'Newly entered description, not committed by a prior rerun.'
+        app.text_area(key='event_description').set_value(account)
+        with patch('event_pipeline.extract_event') as extract:
+            self.click(app, 'Check details')
+            extract.assert_not_called()
+        self.assertEqual(app.session_state['step'], 2)
+        self.assertEqual(app.text_area(key='event_description').value, account)
+        self.click(app, 'Continue without AI')
+        self.assertEqual(app.session_state['event_description'], account)
+        self.assertEqual(app.session_state['step'], 3)
+
+    def test_failed_automatic_arrangement_keeps_factual_draft(self):
+        app = self.app()
+        self.manual_intake(app)
+        app.text_area(key='follow_text_observed_behavior').set_value('Screen froze.')
+        app.session_state['draft_mode'] = 'AI extraction with provider review'
+        app.session_state['event_consent'] = True
+        with patch('event_pipeline.draft_event', side_effect=ValueError('Unsupported wording rejected.')):
+            self.click(app, 'Prepare draft')
+        self.assertEqual(app.session_state['step'], 4)
+        self.assertFalse(app.session_state['draft_ready'])
+        self.assertIn('Screen froze.', app.text_area(key='draft_text').value)
+        self.assertTrue(any('AI wording was not used' in e.value for e in app.warning))
 
 
 if __name__ == '__main__':
