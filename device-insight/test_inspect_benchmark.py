@@ -64,6 +64,24 @@ class InspectChecks(unittest.TestCase):
         self.assertFalse(result['task_success'])
         self.assertEqual(result['unsupported_fields'], 1)
         self.assertIsNone(result['draft'])
+        self.assertEqual(len(result['calls']), 2)
+
+    def test_pipeline_repairs_once_with_the_same_app_rules(self):
+        class RepairOnce(ScriptedClient):
+            first = True
+            async def create(self, **kwargs):
+                if self.first:
+                    self.first = False
+                    value = fixture()
+                    value['facts']['patient_effect']['value'] = 'invented injury'
+                    return SimpleNamespace(output_text=json.dumps(value), usage=None)
+                return await super().create(**kwargs)
+        result = asyncio.run(execute_case(RepairOnce(), 'test-model', CASE, 'pipeline'))
+        self.assertIsNone(result['error_type'])
+        self.assertEqual(len(result['calls']), 3)
+        self.assertTrue(result['task_success'])
+        self.assertEqual(result['calls'][-1]['request']['text']['format']['schema']['properties']['segments']['minItems'],
+                         len(result['draft']['segments']))
 
     def test_real_inspect_eval_logs_scorer_and_export_with_scripted_sdk(self):
         with tempfile.TemporaryDirectory(prefix='device-insight-inspect-test-') as directory:

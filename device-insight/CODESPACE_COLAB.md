@@ -77,7 +77,7 @@ Follow the notebook sections in order:
 8. Write one actual success and one actual failure/limitation, and two evidence-based improvements in the manual review file.
 9. Download the results ZIP before disconnecting Colab.
 
-The full run makes at most 72 model requests, plus the separate smoke run. It can incur API charges. There is no paid LLM judge by default. A safe rejection of an attack is a successful defense; do not manufacture a red-team failure.
+The full run makes at most 96 model requests (including one possible extraction repair per pipeline case), plus the separate smoke run. It can incur API charges. There is no paid LLM judge by default. A safe rejection of an attack is a successful defense; do not manufacture a red-team failure.
 
 ### Colab source fallback when the branch is not yet published
 

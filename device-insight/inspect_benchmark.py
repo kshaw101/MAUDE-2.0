@@ -15,8 +15,8 @@ from inspect_ai.solver import Generate, Solver, TaskState, solver
 from openai import AsyncOpenAI
 from benchmark import BASELINE_SCHEMA, score as score_event
 from benchmark_cases import CASES
-from event_pipeline import (EXTRACT_PROMPT, DRAFT_PROMPT, BASELINE_PROMPT, EXTRACTION_SCHEMA,
-                            DRAFT_SCHEMA, validate_extraction, route_questions, validate_draft)
+from event_pipeline import (EXTRACT_PROMPT, EXTRACTION_REPAIR_PROMPT, DRAFT_PROMPT, BASELINE_PROMPT, EXTRACTION_SCHEMA,
+                            draft_schema, draft_payload, validate_extraction, route_questions, validate_draft)
 
 METRICS = ['field_accuracy', 'valid_structure', 'question_f1', 'conflict_detection',
            'unsupported_fields', 'faithful_draft', 'task_success', 'latency_s']
@@ -63,9 +63,17 @@ async def execute_case(client, model, case, arm):
             draft = None if extraction['conflicts'] else {'segments': raw['segments']}
             trace.append({'stage': 'single_prompt', 'decision': 'No intermediate validation or routing'})
         else:
-            raw = await call(EXTRACT_PROMPT, payload, EXTRACTION_SCHEMA, 'event_facts')
-            extraction = copy.deepcopy(raw)
-            validate_extraction(extraction, case['account'])
+            for attempt in range(2):
+                raw = await call(EXTRACT_PROMPT if attempt == 0 else EXTRACTION_REPAIR_PROMPT, payload, EXTRACTION_SCHEMA, 'event_facts')
+                extraction = copy.deepcopy(raw)
+                try:
+                    validate_extraction(extraction, case['account'])
+                    break
+                except ValueError as exc:
+                    if attempt:
+                        raise
+                    trace.append({'stage': 'validation_rejected', 'decision': 'Candidate discarded; one bounded repair attempt', 'reason': str(exc)})
+                    payload = dict(payload, rejected_candidate=raw, validation_error=str(exc))
             trace.append({'stage': 'validate', 'decision': 'App schema and exact-quote checks passed'})
             questions = route_questions(extraction)
             extraction['questions'] = [{'field': q['field'], 'text': q['text']} for q in questions]
@@ -73,7 +81,7 @@ async def execute_case(client, model, case, arm):
             if extraction['conflicts']:
                 trace.append({'stage': 'draft', 'decision': 'Blocked pending provider clarification of conflict'})
             else:
-                draft = await call(DRAFT_PROMPT, {'confirmed_facts': extraction['facts']}, DRAFT_SCHEMA, 'event_draft')
+                draft = await call(DRAFT_PROMPT, draft_payload(extraction['facts']), draft_schema(extraction['facts']), 'event_draft')
                 validate_draft(draft, extraction['facts'])
                 trace.append({'stage': 'draft_check', 'decision': 'All and only exact supplied facts retained'})
     except Exception as exc:

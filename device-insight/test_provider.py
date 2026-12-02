@@ -6,7 +6,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from pathlib import Path
 from event_pipeline import (empty_facts, validate_extraction, route_questions, apply_answers,
-                            validate_draft, render_draft, confirm_device, extract_event, draft_event, answer_from_text)
+                            validate_draft, render_draft, confirm_device, extract_event, draft_event, answer_from_text,
+                            draft_schema, draft_payload)
 from provider_data import find_devices
 from benchmark_cases import CASES
 from benchmark import score
@@ -75,6 +76,43 @@ class PipelineChecks(unittest.TestCase):
         self.assertEqual(answer_from_text('No')['status'], 'no')
         self.assertEqual(answer_from_text('')['status'], 'unanswered')
         self.assertEqual(answer_from_text('I am not sure whether it alarmed')['status'], 'reported')
+
+    def test_invalid_extraction_gets_one_grounded_repair_attempt(self):
+        account = 'The device unexpectedly stopped working during a procedure.'
+        bad, good = extraction(), extraction()
+        bad['facts']['observed_behavior'] = {'status': 'reported', 'value': 'The device stopped working.'}
+        good['facts']['observed_behavior'] = {'status': 'reported', 'value': account}
+        requests, outputs = [], [bad, good]
+        def create(**kwargs):
+            requests.append(kwargs)
+            return SimpleNamespace(output_text=json.dumps(outputs.pop(0)))
+        api = SimpleNamespace(responses=SimpleNamespace(create=create))
+        result = extract_event(api, 'test-model', account, {'device': 'Unknown'}, 'Other')
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(result['facts'], good['facts'])
+        self.assertIn('validation_rejected', [t['stage'] for t in result['trace']])
+        self.assertEqual(json.loads(requests[1]['input'])['provider_account'], account)
+
+    def test_failed_repair_still_rejects_unsupported_facts_and_stops(self):
+        bad = extraction()
+        bad['facts']['patient_effect'] = {'status': 'reported', 'value': 'Invented injury.'}
+        requests = []
+        def create(**kwargs):
+            requests.append(kwargs)
+            return SimpleNamespace(output_text=json.dumps(bad))
+        api = SimpleNamespace(responses=SimpleNamespace(create=create))
+        with self.assertRaises(ValueError):
+            extract_event(api, 'test-model', 'The screen froze.', {}, 'Other')
+        self.assertEqual(len(requests), 2)
+
+    def test_draft_schema_reserves_explicit_unknown_and_no_facts(self):
+        facts = empty_facts()
+        facts['observed_behavior'] = {'status': 'reported', 'value': 'Screen froze.'}
+        facts['timing'] = {'status': 'unknown', 'value': 'Unknown'}
+        facts['patient_effect'] = {'status': 'no', 'value': 'No'}
+        schema = draft_schema(facts)['properties']['segments']
+        self.assertEqual((schema['minItems'], schema['maxItems']), (3, 3))
+        self.assertEqual(draft_payload(facts)['required_fields'], ['observed_behavior', 'timing', 'patient_effect'])
 
     def test_device_change_invalidates_results_preserves_account(self):
         state = {'event_description': 'Original account', 'concern': 'Other', 'extraction': {}, 'draft_text': 'stale', 'history_result': [], 'follow_status_timing':'Unknown'}

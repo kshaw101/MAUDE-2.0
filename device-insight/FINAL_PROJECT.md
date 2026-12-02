@@ -2,6 +2,8 @@
 
 DESIGNTK 530 final prototype. Demo: December 2, 2026. Final materials: December 9, 2026.
 
+**December 2 reliability revision:** Live hosted rehearsal exposed two guarded failures: extraction paraphrased account text and draft arrangement omitted a supplied unknown detail. Extraction now prefers whole verbatim sentences and permits one repair request after a failed validation, with both attempts subject to the same exact-quote checks. Draft structured output now requires exactly one slot per supplied fact and explicitly lists the required fields, including No and Unknown. The original validators and honest fallback remain. Inspect uses the same retry, prompts, payload, and dynamic draft schema. This is a revision motivated by observed failures, not a completed 24-case effectiveness result; the maximum full-comparison request count is now 96.
+
 **December 1 update:** The class-style Inspect benchmark and Colab notebook are now implemented. See [CODESPACE_COLAB.md](CODESPACE_COLAB.md) for transferring this branch into your existing Codespace and running [Device_Insight_Inspect_Benchmark.ipynb](Device_Insight_Inspect_Benchmark.ipynb). Inspect uses its own dependency file/environment; the app remains unchanged in framework. Live results still require an API key and an actual run. Earlier verification counts below describe the November 29 run; current test evidence is separate.
 
 ## What is implemented
@@ -132,7 +134,7 @@ python benchmark.py --check
 python benchmark.py --run
 ```
 
-The current `--check` succeeds with 24 cases. A real `--run` was attempted and correctly stopped because **no API key is configured**. No model results or success claims were fabricated. Live requests may cost API credits: a full run makes up to 72 requests (24 baseline + 24 extraction + up to 24 drafting).
+The current `--check` succeeds with 24 cases. A real `--run` was attempted and correctly stopped because **no API key is configured**. No model results or success claims were fabricated. Live requests may cost API credits: a full run makes up to 96 requests (24 baseline + up to 48 extraction/repair + up to 24 drafting).
 
 A completed run writes:
 
