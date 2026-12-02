@@ -1,5 +1,7 @@
 # MAUDE device reporting dashboard
 
+The provider-focused Device Insight final prototype is a separate native Streamlit entry point: `python -m streamlit run device-insight/provider_app.py`. See [the final-project guide](device-insight/FINAL_PROJECT.md). This original dashboard entry point remains unchanged.
+
 This project uses your uploaded summaries and recreates the main visuals from your Colab notebook. The data is already prepared; you do not need to run Colab before trying the dashboard.
 
 ## Run the dashboard

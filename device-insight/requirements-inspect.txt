@@ -1,0 +1,9 @@
+# Separate benchmark environment; do not install into the Streamlit app environment.
+# Inspect version matches the class Colab notebook.
+inspect-ai==0.3.287
+# Inspect 0.3.287 imports acp.helpers, removed in ACP 1.x.
+agent-client-protocol==0.12.0
+openai>=3.4,<4
+python-dotenv>=1.0,<2
+pandas>=2.2,<3
+matplotlib>=3.9,<4

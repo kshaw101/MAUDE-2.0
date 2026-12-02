@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-01",
+  "inspect_ai_version": "0.3.287",
+  "compatible_acp_version": "0.12.0",
+  "notebook_cells": 20,
+  "notebook_schema_validated": true,
+  "notebook_outputs_cleared": true,
+  "provider_checks_passed": 16,
+  "inspect_checks_passed": 5,
+  "inspect_tests_exercise": "Real Inspect tasks, custom solver/scorer, eval logs and export with scripted SDK responses",
+  "live_model_calls": 0,
+  "live_benchmark_results": "Not generated; API key and actual Colab/Codespaces run still required",
+  "app_dependencies_changed": false,
+  "inspect_environment": "Temporary environment outside OneDrive; separate from the Streamlit app"
+}

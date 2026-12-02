@@ -1,4 +1,8 @@
-# Device Insight — checkpoint two
+# Device Insight — checkpoint two and provider final prototype
+
+The revised provider workflow is in **`provider_app.py`**. Start from the repository root with `python -m streamlit run device-insight/provider_app.py`. See [FINAL_PROJECT.md](FINAL_PROJECT.md) for the final requirement checklist, setup, actual ML results, benchmark status, source guide and remaining submission tasks. Open **Project overview / setup** for the portfolio view. The original research app and instructions below remain available unchanged.
+
+For your existing Codespace and the class-style **Inspect AI Colab benchmark**, follow [CODESPACE_COLAB.md](CODESPACE_COLAB.md). The new [Inspect notebook](Device_Insight_Inspect_Benchmark.ipynb) compares the same 24 cases across baseline and pipeline, exports real logs/results, and uses Colab Secrets. Install its dependencies separately from the app.
 
 A small Python + Streamlit application for exploring medical-device report narratives. It includes a real TF-IDF/K-Means implementation and a real OpenAI tool-calling integration. The supplied 36 reports are entirely fictional. No reports are sent to FDA.
 

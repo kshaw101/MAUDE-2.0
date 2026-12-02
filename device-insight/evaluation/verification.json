@@ -1,0 +1,17 @@
+{
+  "verified_date": "2026-11-29",
+  "python": "3.12",
+  "streamlit": "1.67.0",
+  "test_command": "python -m unittest -v test_core.py test_api_config.py test_ui.py test_provider.py",
+  "tests_run": 31,
+  "tests_passed": 31,
+  "api_test_mode": "Scripted responses only; no live effectiveness claim",
+  "ml_reports": 300,
+  "ml_distinct_narratives": 132,
+  "ml_features": 4027,
+  "ml_cosine_silhouette": 0.44782311812351605,
+  "benchmark_cases_validated": 24,
+  "live_benchmark_status": "Not run: OPENAI_API_KEY unavailable. --run correctly stopped before requests.",
+  "public_hosting_status": "Not deployed",
+  "walkthrough_video_status": "Script ready; not recorded"
+}

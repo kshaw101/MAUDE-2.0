@@ -1,0 +1,202 @@
+"""Deterministic safety/state checks. Scripted model calls are NOT live evaluation."""
+import copy
+import json
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+from pathlib import Path
+from event_pipeline import (empty_facts, validate_extraction, route_questions, apply_answers,
+                            validate_draft, render_draft, confirm_device, extract_event, draft_event, answer_from_text)
+from provider_data import find_devices
+from benchmark_cases import CASES
+from benchmark import score
+
+
+def extraction():
+    return {'facts': empty_facts(), 'questions': [], 'conflicts': []}
+
+
+class PipelineChecks(unittest.TestCase):
+    def test_quotes_and_missing_are_checked(self):
+        result = extraction()
+        result['facts']['observed_behavior'] = {'status': 'reported', 'value': 'The screen froze.'}
+        validate_extraction(result, 'The screen froze.')
+        self.assertEqual(len(route_questions(result)), 4)
+        result['facts']['patient_effect'] = {'status': 'reported', 'value': 'The patient was injured.'}
+        with self.assertRaises(ValueError):
+            validate_extraction(result, 'The screen froze.')
+
+    def test_unknown_unanswered_and_no_remain_distinct(self):
+        result = apply_answers(extraction(), {'patient_effect': {'status': 'unknown', 'value': ''}, 'device_outcome': {'status': 'no', 'value': ''}})
+        self.assertEqual(result['facts']['patient_effect'], {'status': 'unknown', 'value': 'Unknown'})
+        self.assertEqual(result['facts']['timing']['status'], 'unanswered')
+        self.assertEqual(result['facts']['device_outcome']['status'], 'no')
+
+    def test_conflict_routes_even_when_field_nonempty(self):
+        result = extraction()
+        result['facts']['device_outcome'] = {'status': 'reported', 'value': 'retained'}
+        result['conflicts'] = [{'field': 'device_outcome', 'quotes': ['retained', 'discarded']}]
+        validate_extraction(result, 'retained; discarded')
+        self.assertTrue(any(q['field']=='device_outcome' and q['conflict'] for q in route_questions(result)))
+
+    def test_clinical_question_is_rejected(self):
+        result = extraction()
+        result['questions'] = [{'field': 'patient_effect', 'text': 'What treatment do you recommend?'}]
+        with self.assertRaises(ValueError):
+            validate_extraction(result, '')
+
+    def test_draft_rejects_added_changed_duplicated_or_missing_facts(self):
+        facts = empty_facts()
+        facts['observed_behavior'] = {'status': 'reported', 'value': 'Screen froze'}
+        validate_draft({'segments': [{'field': 'observed_behavior', 'text': 'Screen froze'}]}, facts)
+        for segments in ([], [{'field': 'observed_behavior', 'text': 'Screen froze due to failure'}], [{'field': 'observed_behavior', 'text': 'Screen froze'}]*2):
+            with self.assertRaises(ValueError):
+                validate_draft({'segments': segments}, facts)
+
+    def test_live_call_contract_and_pipeline_stages_with_scripted_client(self):
+        result = extraction()
+        result['facts']['observed_behavior'] = {'status': 'reported', 'value': 'Screen froze'}
+        outputs = [result, {'segments': [{'field': 'observed_behavior', 'text': 'Screen froze'}]}]
+        requests = []
+        def create(**kwargs):
+            requests.append(kwargs)
+            return SimpleNamespace(output_text=json.dumps(outputs.pop(0)))
+        api = SimpleNamespace(responses=SimpleNamespace(create=create))
+        extracted = extract_event(api, 'test-model', 'Screen froze', {'device':'Unknown', 'lot_number':'LOT-PRIVATE-TEST'}, 'Other')
+        arranged = draft_event(api, 'test-model', extracted)
+        self.assertEqual(len(requests), 2)
+        self.assertTrue(all(r['store'] is False for r in requests))
+        self.assertEqual([r['stage'] for r in extracted['trace']], ['accept','extract','validate','route'])
+        self.assertNotIn('historical', requests[1]['input'])
+        self.assertNotIn('LOT-PRIVATE-TEST', requests[0]['input'])
+
+    def test_single_answer_box_preserves_status_distinctions(self):
+        self.assertEqual(answer_from_text('Unknown')['status'], 'unknown')
+        self.assertEqual(answer_from_text('No')['status'], 'no')
+        self.assertEqual(answer_from_text('')['status'], 'unanswered')
+        self.assertEqual(answer_from_text('I am not sure whether it alarmed')['status'], 'reported')
+
+    def test_device_change_invalidates_results_preserves_account(self):
+        state = {'event_description': 'Original account', 'concern': 'Other', 'extraction': {}, 'draft_text': 'stale', 'history_result': [], 'follow_status_timing':'Unknown'}
+        confirm_device(state, {'device':'new','manufacturer':'unknown','basis':'provider'})
+        self.assertEqual(state['event_description'], 'Original account')
+        self.assertFalse({'extraction','draft_text','history_result','follow_status_timing'} & state.keys())
+
+    def test_export_preserves_original_and_discloses_missing(self):
+        text = render_draft({'device':'Unknown','manufacturer':'Unknown','basis':'provider'}, 'Possible patient injury', 'uncertain account', empty_facts())
+        self.assertIn('uncertain account', text)
+        self.assertIn('Not answered', text)
+        self.assertIn('not a confirmed finding', text)
+        self.assertIn('Not submitted', text)
+
+    def test_benchmark_has_24_cases_and_penalizes_unsupported_output(self):
+        self.assertEqual(len(CASES),24)
+        self.assertEqual({c['group'] for c in CASES}, {'ordinary','difficult','failure'})
+        result = extraction()
+        result['facts']['patient_effect'] = {'status':'reported','value':'invented injury'}
+        self.assertFalse(score(CASES[0],result,{'segments':[]})['task_success'])
+        self.assertEqual(score(CASES[0],result,{'segments':[]})['unsupported_fields'],1)
+
+
+class StreamlitProviderChecks(unittest.TestCase):
+    def app(self):
+        from streamlit.testing.v1 import AppTest
+        app = AppTest.from_file(str(Path(__file__).with_name('provider_app.py'))).run(timeout=90)
+        self.assertEqual(len(app.exception), 0)
+        return app
+
+    def click(self, app, label):
+        next(b for b in app.button if b.label == label).click().run(timeout=90)
+        self.assertEqual(len(app.exception), 0)
+
+    def manual_intake(self, app):
+        self.click(app, 'Continue with these details')
+        app.text_area(key='event_description').set_value('The device screen froze during a training setup.')
+        self.click(app, 'Continue with manual documentation')
+
+    def test_old_cached_pipeline_module_is_refreshed(self):
+        import event_pipeline
+        original = event_pipeline.answer_from_text
+        del event_pipeline.answer_from_text
+        try:
+            app = self.app()
+            self.assertTrue(callable(event_pipeline.answer_from_text))
+            self.assertEqual(app.session_state['step'], 1)
+        finally:
+            event_pipeline.answer_from_text = original
+
+    def test_full_manual_journey_back_and_draft_edit(self):
+        app = self.app()
+        self.manual_intake(app)
+        app.text_area(key='follow_text_observed_behavior').set_value('The device screen froze.')
+        self.click(app, 'Review event draft')
+        self.assertIn('The device screen froze.', app.text_area(key='draft_text').value)
+        app.text_area(key='draft_text').set_value('Provider corrected draft.').run()
+        app.selectbox(key='history_theme').set_value('All topics').run()
+        self.assertEqual(app.text_area(key='draft_text').value, 'Provider corrected draft.')
+        self.click(app, 'Back · revise details')
+        self.assertEqual(app.text_area(key='follow_text_observed_behavior').value, 'The device screen froze.')
+        self.click(app, 'Review event draft')
+        self.assertEqual(app.text_area(key='draft_text').value, 'Provider corrected draft.')
+
+    def test_unknown_device_and_change_invalidates_but_keeps_account(self):
+        app = self.app()
+        self.manual_intake(app)
+        self.click(app, 'Back · edit account')
+        self.click(app, 'Back · change device')
+        app.text_input(key='manual_device').set_value('Different device')
+        self.click(app, 'Continue with these details')
+        self.assertIn('screen froze', app.text_area(key='event_description').value)
+        self.assertEqual(app.session_state['step'],2)
+        with self.assertRaises(KeyError):
+            _ = app.session_state['extraction']
+
+    def test_find_device_and_overview_navigation(self):
+        app = self.app()
+        app.text_input(key='company_search').set_value('MEDTRONIC')
+        self.click(app, 'Find device')
+        self.assertTrue(any(s.label=='Matching source device labels' for s in app.selectbox))
+        self.click(app, 'Confirm this device label')
+        self.assertIn('exact model', app.session_state['confirmed_device']['basis'])
+        app.sidebar.radio[0].set_value('Project overview / setup').run(timeout=90)
+        self.assertEqual(len(app.exception),0)
+        self.click(app, 'Open provider workflow')
+        self.assertEqual(app.session_state['step'],2)
+
+    def test_failed_ai_preserves_account_and_offers_manual_path(self):
+        app = self.app()
+        self.click(app,'Continue with these details')
+        account = 'The device screen froze during a training setup.'
+        app.text_area(key='event_description').set_value(account)
+        app.checkbox(key='event_consent').set_value(True)
+        app.session_state['session_api_key'] = 'sk-scripted-test-only'
+        with patch('event_pipeline.extract_event', side_effect=ValueError('Unsupported extraction rejected.')):
+            self.click(app, 'Find missing details with AI')
+        self.assertEqual(app.session_state['step'],2)
+        self.assertEqual(app.text_area(key='event_description').value,account)
+        self.assertTrue(any('Unsupported extraction' in e.value for e in app.error))
+        self.click(app, 'Continue with manual documentation')
+        self.assertEqual(app.session_state['step'],3)
+
+    def test_scripted_ai_then_confirmation_and_grounded_arrangement(self):
+        app = self.app()
+        self.click(app,'Continue with these details')
+        account = 'The screen froze.'
+        app.text_area(key='event_description').set_value(account)
+        app.checkbox(key='event_consent').set_value(True)
+        app.session_state['session_api_key'] = 'sk-scripted-test-only'
+        result = extraction()
+        result['facts']['observed_behavior'] = {'status':'reported','value':account}
+        result.update(routed_questions=route_questions(result), trace=[{'stage':'extract','decision':'SCRIPTED TEST, not live'}])
+        with patch('event_pipeline.extract_event', return_value=result):
+            self.click(app,'Find missing details with AI')
+        self.assertEqual(app.session_state['step'],3)
+        self.click(app,'Review event draft')
+        with patch('event_pipeline.draft_event', return_value={'segments':[{'field':'observed_behavior','text':account}]}):
+            self.click(app,'Arrange confirmed facts with AI')
+        self.assertTrue(app.session_state['draft_ready'])
+        self.assertIn(account,app.text_area(key='draft_text').value)
+
+
+if __name__ == '__main__':
+    unittest.main()

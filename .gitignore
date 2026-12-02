@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.sqlite3*
+.env
+browser-check*.png
+device-insight/evaluation/benchmark_raw.jsonl
+device-insight/evaluation/examples_to_inspect.json
+device-insight/evaluation/inspect-*/
+device-insight-results/
+.inspect-cache/
+logs/
