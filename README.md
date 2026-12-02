@@ -2,6 +2,8 @@
 
 The provider-focused Device Insight final prototype is a separate native Streamlit entry point: `python -m streamlit run device-insight/provider_app.py`. See [the final-project guide](device-insight/FINAL_PROJECT.md). This original dashboard entry point remains unchanged.
 
+**December 2 demo:** [Open Device Insight](https://kshaw-device-insight-demo.streamlit.app/). This separate public Streamlit Community Cloud app runs `device-insight/provider_app.py` from `checkpoint2-hosting`, independently of the Codespace. Hosted device entry, manual drafting, text download, and company search were verified on December 1. Live AI on this new host still requires adding `OPENAI_API_KEY` in its private Secrets settings and verifying a real request. The existing research app and dashboard deployments are preserved. Vercel automatic deployments are disabled for `checkpoint2-hosting` only in `vercel.json`.
+
 This project uses your uploaded summaries and recreates the main visuals from your Colab notebook. The data is already prepared; you do not need to run Colab before trying the dashboard.
 
 ## Run the dashboard
@@ -22,7 +24,7 @@ This project uses your uploaded summaries and recreates the main visuals from yo
 
 5. The dashboard opens in your browser. Keep the terminal open while using it. On Windows, substitute `py` for `python` if that is your available command.
 
-To host on Streamlit Community Cloud, put the contents of this folder in your GitHub repository, preserving the `data` and `.streamlit` folders. In Community Cloud, create an app, choose that repository and branch, and set the entrypoint to `app.py` (or its full repository-relative path). Review repository/app visibility before sharing. Nothing has been published by this delivery.
+To host the original dashboard on Streamlit Community Cloud, put the contents of this folder in your GitHub repository, preserving the `data` and `.streamlit` folders. In Community Cloud, create an app, choose that repository and branch, and set the entrypoint to `app.py` (or its full repository-relative path). Review repository/app visibility before sharing. The provider demo linked above uses its own entrypoint.
 
 Official instructions: https://docs.streamlit.io/develop/concepts/architecture/run-your-app and https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy
 

@@ -2,6 +2,20 @@
 
 The provider app remains Streamlit. The original research app and root dashboard remain intact. Inspect is installed only in its own benchmark environment. No cloud resources or accounts are created by these files.
 
+## Demo website (published December 1)
+
+[Open Device Insight](https://kshaw-device-insight-demo.streamlit.app/). This is the instructor-facing Streamlit Community Cloud link. The hosting service runs the app without an open Codespace or local terminal. Its sharing setting was verified as public. The original research and dashboard apps remain separate.
+
+Deployment: repository `kshaw101/MAUDE-2.0`, branch `checkpoint2-hosting`, entrypoint `device-insight/provider_app.py`, Python 3.12, dependencies from `device-insight/requirements.txt`. `vercel.json` disables Vercel auto-deployment for this branch only.
+
+The new host does not inherit GitHub Codespaces secrets. Open the new app's **Manage app → Settings → Secrets** and privately enter a top-level TOML setting:
+
+```toml
+OPENAI_API_KEY = "your-own-key-goes-here"
+```
+
+Never commit the real value or paste it into chat. Top-level Streamlit secrets are exposed as environment variables, which the existing app reads. AI requests use the key owner's API credit. After saving, wait for the app to restart, then verify a fictional event with **Check details → Prepare draft**. Hosted manual drafting, file download, and company search have been tested; live AI on this new host is pending that secret and an actual request. The key already tested in the Codespace continues to work there.
+
 ## 1. Update your existing Codespace safely
 
 Open the **same existing Codespace** from GitHub. In its terminal, first inspect your work:
@@ -28,7 +42,7 @@ bash scripts/run_provider.sh
 
 The launch script creates an app environment at `~/.venvs/device-insight-provider`, outside the repository. It leaves any original `.venv` alone. In the Codespaces **Ports** panel, open port **8501** in the browser. Keep its visibility private while testing. If the original app already occupies that port, run `PORT=8502 bash scripts/run_provider.sh` and open port 8502 instead. Installing or restarting the app does not preserve a previous in-memory draft: download drafts first.
 
-Use company/device names and the optional lot field, enter a fictional account, run AI gap detection or manual documentation, correct missing details, and export JSON. Use **Project overview / setup** for the portfolio view. Configure `OPENAI_API_KEY` as a Codespaces secret or in a gitignored `device-insight/.env`; use no patient-identifying data. Never paste the key into source or chat.
+Use company/device names and the optional lot field, enter a fictional account, run **Check details** or continue without AI, correct missing details, and download your draft. JSON is under **Need a structured copy?** Use **About this project** for the portfolio view. Configure `OPENAI_API_KEY` as a Codespaces secret or in a gitignored `device-insight/.env`; use no patient-identifying data. Never paste the key into source or chat.
 
 ### If GitHub publishing was blocked
 
