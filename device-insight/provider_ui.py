@@ -47,16 +47,9 @@ def working(message, detail='This may take a moment.'):
     """An accessible fan shown only for the lifetime of real work."""
     slot = st.empty()
     slot.html('''<div class="di-working" role="status" aria-live="polite" aria-atomic="true">
-      <svg class="di-fan" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-        <rect x="2" y="2" width="60" height="60" rx="14" fill="#f4f5ef" stroke="#ccd7ca"/>
-        <circle cx="32" cy="32" r="23" fill="none" stroke="#dce4d8"/>
-        <g class="di-fan-rotor" fill="#587b68">
-          <path d="M30 30C16 25 16 13 26 12C37 11 41 21 34 30Z"/>
-          <path d="M30 30C16 25 16 13 26 12C37 11 41 21 34 30Z" transform="rotate(90 32 32)"/>
-          <path d="M30 30C16 25 16 13 26 12C37 11 41 21 34 30Z" transform="rotate(180 32 32)"/>
-          <path d="M30 30C16 25 16 13 26 12C37 11 41 21 34 30Z" transform="rotate(270 32 32)"/>
-        </g><circle cx="32" cy="32" r="5" fill="#dcb36b" stroke="#f4f5ef" stroke-width="2"/>
-      </svg><div><strong>''' + escape(message) + '</strong><p>' + escape(detail) + '</p></div></div>')
+      <span class="di-fan" aria-hidden="true"><span class="di-fan-rotor">
+        <i></i><i></i><i></i><i></i>
+      </span></span><div><strong>''' + escape(message) + '</strong><p>' + escape(detail) + '</p></div></div>')
     try:
         yield
     finally:

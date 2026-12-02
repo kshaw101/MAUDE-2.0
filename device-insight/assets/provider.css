@@ -48,8 +48,14 @@
 .di-working { display: flex; align-items: center; gap: 1rem; padding: 1.1rem 1.25rem; margin: .5rem 0; border: 1px solid #d6dfcd; border-radius: 14px; background: #eef2e7; }
 .di-working strong { display: block; color: #2f513a; font-size: .95rem; font-weight: 600; }
 .di-working p { color: #66765f; font-size: .82rem; margin: .2rem 0 0; }
-.di-fan { width: 54px; height: 54px; flex: 0 0 auto; }
-.di-fan-rotor { transform-origin: 32px 32px; animation: di-whirr .65s linear infinite; }
+.di-fan { display: block; width: 54px; height: 54px; flex: 0 0 auto; position: relative; border: 1px solid #ccd7ca; border-radius: 13px; background: #f4f5ef; }
+.di-fan::before { content: ""; position: absolute; inset: 5px; border: 1px solid #dce4d8; border-radius: 50%; }
+.di-fan-rotor { position: absolute; display: block; inset: 4px; animation: di-whirr .65s linear infinite; }
+.di-fan-rotor i { position: absolute; display: block; width: 13px; height: 21px; left: calc(50% - 2px); top: calc(50% - 19px); transform-origin: 2px 19px; border-radius: 90% 65% 45% 45%; background: #587b68; }
+.di-fan-rotor i:nth-child(2) { transform: rotate(90deg); }
+.di-fan-rotor i:nth-child(3) { transform: rotate(180deg); }
+.di-fan-rotor i:nth-child(4) { transform: rotate(270deg); }
+.di-fan-rotor::after { content: ""; position: absolute; left: calc(50% - 5px); top: calc(50% - 5px); width: 10px; height: 10px; border-radius: 50%; background: #dcb36b; border: 2px solid #f4f5ef; }
 @keyframes di-whirr { to { transform: rotate(360deg); } }
 .st-key-page_footer { border-top: 1px solid #dce2d7; margin-top: 1.5rem; padding-top: .6rem; }
 .st-key-page_footer button { border: 0 !important; padding: .1rem 0 !important; min-height: 1.75rem; }
