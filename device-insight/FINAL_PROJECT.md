@@ -1,6 +1,6 @@
 # Device Insight — provider event documentation
 
-**Current December 9 submission:** see [FINAL_SUBMISSION.md](FINAL_SUBMISSION.md) and the [public portfolio](https://kshaw-device-insight-demo.streamlit.app/?view=portfolio). The dated audit below preserves the earlier process. Hosting and recordings are now available. The full live Inspect benchmark remains incomplete because the Codespaces API credential returned HTTP 401 on December 9; no full-run results are claimed.
+**Current December 9 submission:** see [FINAL_SUBMISSION.md](FINAL_SUBMISSION.md) and the [public portfolio](https://kshaw-device-insight-demo.streamlit.app/?view=portfolio). The dated audit below preserves the earlier process and its former blockers. Hosting, revised recordings, the full 48-case-run Inspect comparison, original logs, and an agent-assisted ten-pair review are now available. Results are mixed: strict success 1/24 versus 4/24; question coverage improved while field accuracy and draft fidelity fell. See [actual findings](evaluation/BENCHMARK_FINDINGS.md).
 
 DESIGNTK 530 final prototype. Demo: December 2, 2026. Final materials: December 9, 2026.
 

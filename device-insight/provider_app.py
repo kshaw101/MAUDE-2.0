@@ -209,7 +209,10 @@ def overview():
         st.markdown('1. **Problem · 45 seconds:** target provider, documentation situation, and successful outcome.\n2. **System diagram · 45 seconds:** show the populated diagram; explain the LLM pipeline, checks, and separate TF-IDF/K-Means historical search.\n3. **Live demo · 2 minutes:** show the expected case and a red-team case, including the actual observed result and editable export.\n4. **Next steps · 30 seconds:** run and inspect all 24 benchmark cases, revise from observed failures, and improve dated/model-specific historical data by December 9.')
         st.caption('The December 2 recordings and the revised December 9 walkthrough are available in Portfolio case study. The earlier presentation outline is retained for reference.')
     st.subheader('Remaining evaluation and data work')
-    st.write('Complete the full live baseline-versus-pipeline evaluation and inspect matched outputs. The Codespaces credential check on December 9 returned 401; the separate website credential successfully generated an extraction and a draft. No full-benchmark effectiveness percentage is claimed. Future data work should retain dates and model identifiers.')
+    if (ROOT/'evaluation'/'final_benchmark.json').exists():
+        st.write('The full live Inspect baseline/pipeline run is saved. Open Portfolio case study for measured scores, actual outputs, review findings, and the recorded explanation. Further work should improve semantic field placement and retain dates and model identifiers in the historical sample.')
+    else:
+        st.write('Complete the full live baseline-versus-pipeline evaluation and inspect matched outputs. No full-benchmark effectiveness percentage is claimed before the results are saved. Future data work should retain dates and model identifiers.')
     st.subheader('Data and traditional ML')
     st.write('The repository includes a bounded join of 2025 MAUDE device/narrative ZIPs (300 reports). Provenance is unverified; event dates/types and exact model identifiers are absent. It cannot establish incidence, causality, or device safety. No Colab transfer is necessary for the included prototype subset.')
     st.write('TF-IDF word and word-pair features feed K-Means (K=5, seed=42, n_init=10). The learned topics filter the actual historical search scope. Topic names describe words, not diagnoses or failure mechanisms.')
@@ -231,9 +234,12 @@ def overview():
     summaries = list((ROOT / 'evaluation').glob('inspect-*/benchmark_summary.json'))
     if (ROOT / 'evaluation' / 'benchmark_summary.json').exists():
         summaries.append(ROOT / 'evaluation' / 'benchmark_summary.json')
+    if (ROOT/'evaluation'/'final_benchmark.json').exists():
+        summaries.append(ROOT/'evaluation'/'final_benchmark.json')
     if summaries:
         summary = max(summaries, key=lambda path: path.stat().st_mtime)
         data = json.loads(summary.read_text(encoding='utf-8'))
+        data = data.get('summary',data)
         count = data.get('cases_per_arm', 0)
         st.write(f"Latest saved run: {count} cases per arm · model {data.get('model', 'not recorded')}")
         if count < 20:

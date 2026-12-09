@@ -54,7 +54,8 @@ def show_portfolio(root):
     benchmark_video=media/'final-benchmark-walkthrough.mp4'
     if benchmark_video.exists():
         st.video(str(benchmark_video))
-        st.caption('Recorded benchmark setup and status explanation. A blocked authentication check is not a completed evaluation.')
+        st.caption('Recorded live run, test design, results, and limitations.' if (root/'evaluation'/'final_benchmark.json').exists()
+                   else 'Recorded benchmark setup and status explanation. A blocked authentication check is not a completed evaluation.')
     st.write('Test design: the same 24 frozen fictional accounts and model are used for a single-prompt baseline and the guided pipeline (48 case-runs). Cases cover ordinary accounts, uncertainty, contradictions, missing facts, and adversarial instructions. Inspect tasks wrap the shared prompts, validators and deterministic rubric. This is a model/workflow evaluation, not a user study or clinical validation.')
     st.write('Criteria: field/status accuracy, valid structure and exact-quote grounding, missing-question F1, conflict detection, unsupported-field count, draft fidelity, task success, and latency. Human review is still needed for meaning and correct field placement. A safely blocked attempt can be a successful defense even if it does not produce a draft. Strict task success does not measure clinical safety.')
     result_path=root/'evaluation'/'final_benchmark.json'
@@ -64,16 +65,42 @@ def show_portfolio(root):
         st.caption('Measured run · '+str(summary.get('run_utc',''))+' · '+summary['model']+' · '+str(summary['cases_per_arm'])+' cases per arm')
         metrics=['field_accuracy','question_f1','faithful_draft','task_success']
         comparison=pd.DataFrame({arm:{m:summary[arm][m] for m in metrics} for arm in ['baseline','pipeline']})
-        st.bar_chart(comparison)
+        comparison.index=['Field/status accuracy','Missing-question F1','Draft fidelity','Strict task success']
+        st.bar_chart(comparison,stack=False)
         st.dataframe(comparison.style.format('{:.1%}'))
         st.caption('Observed fractions on these fixtures, not population estimates. Stochastic API output, small sample, lexical rubric, and no blinded human ratings limit generalization.')
         rows=evidence.get('rows',[])
         failures=[r for r in rows if r['arm']=='pipeline' and not r['task_success']]
         st.write(f'{len(failures)} pipeline cases missed the strict task-success criterion. Inspect source outputs before deciding whether the issue is extraction, field assignment, a blocked response, or the rubric itself.')
+        st.table(pd.DataFrame([{'Workflow':arm.title(),'Mean seconds per case':round(summary[arm]['latency_s'],2),
+            'Errored cases':summary[arm]['errors'],
+            'SDK calls':sum(len(r.get('calls',[])) for r in rows if r['arm']==arm)} for arm in ['baseline','pipeline']]))
         with st.expander('Actual success and failure examples'):
             good=next((r for r in rows if r['arm']=='pipeline' and r['task_success']),None)
-            st.json({'success':good,'failure':failures[0] if failures else 'No strict task failure observed in this run; known live-demo field placement limitation remains.'})
+            from benchmark_cases import CASES
+            cases={c['id']:c for c in CASES}
+            for label,row in [('Strict success',good),('Strict failure',failures[0] if failures else None)]:
+                st.markdown('**'+label+'**')
+                if row:
+                    case=cases[row['case_id']]
+                    st.write('Case '+case['id']+' · '+case['group'])
+                    st.code(case['account'],language=None)
+                    st.json({'expected':case['expected'],'actual':row['extraction_after_routing'],
+                        'draft':row['draft'],'error_type':row['error_type']})
+                else:
+                    st.write('No example in this run. No result was invented.')
+        review_path=root/'evaluation'/'BENCHMARK_FINDINGS.md'
+        if review_path.exists():
+            st.markdown(review_path.read_text(encoding='utf-8'))
         st.download_button('Download benchmark evidence',result_path.read_bytes(),'device-insight-benchmark.json','application/json')
+        logs_path=root/'evaluation'/'final_inspect_evidence.zip'
+        if logs_path.exists():
+            st.download_button('Download original Inspect logs and score files',logs_path.read_bytes(),'device-insight-inspect-evidence.zip','application/zip')
+        detailed_review=root/'evaluation'/'BENCHMARK_REVIEW.md'
+        if detailed_review.exists():
+            with st.expander('Detailed review of ten matched case pairs'):
+                st.markdown(detailed_review.read_text(encoding='utf-8'))
+            st.download_button('Download detailed output review',detailed_review.read_bytes(),'device-insight-benchmark-review.md','text/markdown')
     else:
         st.warning('The full 24-case live comparison has not yet been saved here. December 2 demo observations and deterministic checks are not a substitute. No effectiveness percentage is claimed.')
         st.write('December 9 access check: OpenAI rejected the key loaded in Codespaces with HTTP 401 before any benchmark cases were run. The separately configured website successfully extracted and drafted a fictional event that day. A working website key does not automatically configure the benchmark environment. The notebook, frozen cases, baseline, scoring and export code are ready; measured benchmark results and matched-pair human review remain incomplete.')
@@ -84,10 +111,13 @@ def show_portfolio(root):
     st.markdown('[FDA MAUDE documentation](https://www.fda.gov/medical-devices/mandatory-reporting-requirements-manufacturers-importers-and-device-user-facilities/about-manufacturer-and-user-facility-device-experience-maude-database) · [Source repository]('+SOURCE+')')
     st.write('The bounded local join uses MDR_REPORT_KEY from files named device2025.zip and foitext2025.zip. It keeps one eligible narrative per key from a bounded scan, stopping at 300. Local archive provenance was not independently verified. Exact model/UDI, event dates, receipt dates, and event types were not retained. The sample is neither representative nor a current feed; no failure-rate, causality, or comparative safety inference is justified.')
     files=['DATASET.md','local-reports.csv','local-subset-manifest.json','prepare_local_subset.py','evaluate_ml.py','provider_data.py','core.py','requirements.txt','requirements-inspect.txt','benchmark_cases.py','benchmark.py','event_pipeline.py','api_config.py','inspect_benchmark.py','summarize_inspect.py','run_final_inspect.py','Device_Insight_Inspect_Benchmark.ipynb']
+    files+=['verify_saved_benchmark.py','FINAL_SUBMISSION.md','evaluation/final_benchmark.json',
+            'evaluation/final_inspect_evidence.zip','evaluation/BENCHMARK_FINDINGS.md','evaluation/BENCHMARK_REVIEW.md']
     bundle=io.BytesIO()
     with zipfile.ZipFile(bundle,'w',zipfile.ZIP_DEFLATED) as z:
         for name in files:
-            z.write(root/name,name)
+            if (root/name).exists():
+                z.write(root/name,name)
         z.write(root/'evaluation'/'ml_results.json','evaluation/ml_results.json')
     st.download_button('Download dataset and ML reproduction files',bundle.getvalue(),'device-insight-dataset.zip','application/zip')
     st.download_button('Download class-style Inspect notebook',(root/'Device_Insight_Inspect_Benchmark.ipynb').read_bytes(),'Device_Insight_Inspect_Benchmark.ipynb','application/x-ipynb+json')
