@@ -14,7 +14,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 from openai import OpenAI
 from event_pipeline import (FIELDS, EXTRACTION_SCHEMA, DRAFT_SCHEMA, BASELINE_PROMPT, EXTRACT_PROMPT,
-    DRAFT_PROMPT, request_json, validate_extraction, route_questions, validate_draft)
+    DRAFT_PROMPT, request_json, validate_extraction, route_questions, validate_draft,
+    extract_event, draft_event)
 from benchmark_cases import CASES
 from api_config import key_problem
 
@@ -105,13 +106,13 @@ def main():
                         extraction = {k: raw[k] for k in ('facts', 'questions', 'conflicts')}
                         draft = None if extraction['conflicts'] else {'segments': raw['segments']}
                     else:
-                        raw = request_json(api, model, EXTRACT_PROMPT, payload, EXTRACTION_SCHEMA, 'event_facts')
-                        extraction = raw
+                        raw = extract_event(api, model, case['account'], payload['device'], payload['concern'])
+                        extraction = {k: raw[k] for k in ('facts', 'questions', 'conflicts')}
                         validate_extraction(extraction, case['account'])
                         # This is the same deterministic routing used in the product.
                         extraction = dict(extraction, questions=[{'field': q['field'], 'text': q['text']} for q in route_questions(extraction)])
                         if not extraction['conflicts']:
-                            draft = request_json(api, model, DRAFT_PROMPT, {'confirmed_facts': extraction['facts']}, DRAFT_SCHEMA, 'event_draft')
+                            draft = draft_event(api, model, extraction)
                             validate_draft(draft, extraction['facts'])
                 except Exception as exc:
                     error = type(exc).__name__  # never record raw API exceptions / credentials

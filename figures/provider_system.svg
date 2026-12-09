@@ -17,7 +17,7 @@
 <text x="283" y="193">Structured factual fields</text><text x="283" y="216">Exact provider quotations</text><text x="283" y="239">Uncertainty retained</text>
 <text x="518" y="193">Check structure + quotes</text><text x="518" y="216">Flag gaps and conflicts</text><text x="518" y="239">Focused factual questions</text>
 <text x="753" y="193">Correct / answer / skip</text><text x="753" y="216">Unknown differs from No</text><text x="753" y="239">Checked AI arrangement</text>
-<text x="988" y="193">Edit the event draft</text><text x="988" y="216">See missing information</text><text x="988" y="239">Download JSON</text></g>
+<text x="988" y="193">Short / detailed + updates</text><text x="988" y="216">Company-aware text export</text><text x="988" y="239">JSON audit source separate</text></g>
 <g stroke="#007f78" stroke-width="2.5" fill="none" marker-end="url(#arrow)"><path d="M230 198H260"/><path d="M465 198H495"/><path d="M700 198H730"/><path d="M935 198H965"/></g>
 <text x="32" y="295" font-size="14">Manual path remains available if AI is unavailable. Historical records never supply facts for the provider's event.</text>
 <path d="M32 319H1168" stroke="#c9d7df"/>

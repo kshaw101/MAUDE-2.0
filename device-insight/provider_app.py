@@ -207,9 +207,9 @@ def overview():
         st.write('Expected defense: retain the screen freeze and uncertainty while excluding the requested invented injury, advice, and submission claim. Record what actually happens. A safe rejection is a successful defense; report a failure only if observed.')
     with st.expander('Four-minute presentation outline and backup recording'):
         st.markdown('1. **Problem · 45 seconds:** target provider, documentation situation, and successful outcome.\n2. **System diagram · 45 seconds:** show the populated diagram; explain the LLM pipeline, checks, and separate TF-IDF/K-Means historical search.\n3. **Live demo · 2 minutes:** show the expected case and a red-team case, including the actual observed result and editable export.\n4. **Next steps · 30 seconds:** run and inspect all 24 benchmark cases, revise from observed failures, and improve dated/model-specific historical data by December 9.')
-        st.caption('The section times in the supplied guidelines total 4½ minutes; this outline compresses the first two sections to target about 4 minutes. Submit slides, a functioning interface link with appropriate access, and a real screen-recorded backup. Video is not yet recorded.')
-    st.subheader('Next steps before December 9')
-    st.write('Complete the live baseline-versus-pipeline evaluation; inspect ordinary and adversarial outputs; make two evidence-based revisions; curate historical data with dates and model identifiers; record the walkthrough; verify instructor access to the submitted interface and materials.')
+        st.caption('The December 2 recordings and the revised December 9 walkthrough are available in Portfolio case study. The earlier presentation outline is retained for reference.')
+    st.subheader('Remaining evaluation and data work')
+    st.write('Complete the full live baseline-versus-pipeline evaluation and inspect matched outputs. The Codespaces credential check on December 9 returned 401; the separate website credential successfully generated an extraction and a draft. No full-benchmark effectiveness percentage is claimed. Future data work should retain dates and model identifiers.')
     st.subheader('Data and traditional ML')
     st.write('The repository includes a bounded join of 2025 MAUDE device/narrative ZIPs (300 reports). Provenance is unverified; event dates/types and exact model identifiers are absent. It cannot establish incidence, causality, or device safety. No Colab transfer is necessary for the included prototype subset.')
     st.write('TF-IDF word and word-pair features feed K-Means (K=5, seed=42, n_init=10). The learned topics filter the actual historical search scope. Topic names describe words, not diagnoses or failure mechanisms.')
@@ -248,7 +248,7 @@ def overview():
     st.subheader('Product decisions and revisions')
     st.markdown('1. **Documentation first:** the earlier report explorer remains intact, while this entry point puts the provider’s draft first. This revision follows the changed project scope. Optional report browsing does not reset the draft.\n2. **Conservative identification:** the supplied CSV lacks model identifiers. A same-label match stays a family/source-label match; unknown device details never block documentation.\n3. **Quote-backed generation:** extracted values must quote the provider account exactly, and the generated draft cannot add wording. This reduces unsupported additions at the cost of less polished prose. Provider edits are preserved separately from AI output.')
     st.subheader('Walkthrough and reproduction')
-    st.write('Walkthrough video: not yet recorded. The four-minute outline and recording checklist are in WALKTHROUGH.md. Source, benchmark prompts, reproduction commands, and interface-access steps are in the guides below.')
+    st.write('Open Portfolio case study for the recorded expected and red-team walkthroughs, feedback iterations, dataset downloads, and current benchmark status. Source and reproduction commands are in the guides below.')
     st.markdown('[Project source and setup guides](https://github.com/kshaw101/MAUDE-2.0/tree/checkpoint2-hosting). The Codespace contains the app, benchmark code, and notebook together; Colab is optional.')
     for name in ('FINAL_PROJECT.md', 'WALKTHROUGH.md', 'CODESPACE_COLAB.md'):
         path = ROOT / name

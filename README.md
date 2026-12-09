@@ -1,5 +1,7 @@
 # MAUDE device reporting dashboard
 
+**December 9 final iteration:** [Live application](https://kshaw-device-insight-demo.streamlit.app/) · [Portfolio case study](https://kshaw-device-insight-demo.streamlit.app/?view=portfolio) · [Dataset documentation](device-insight/DATASET.md) · [Final submission guide](device-insight/FINAL_SUBMISSION.md).
+
 The provider-focused Device Insight final prototype is a separate native Streamlit entry point: `python -m streamlit run device-insight/provider_app.py`. See [the final-project guide](device-insight/FINAL_PROJECT.md). This original dashboard entry point remains unchanged.
 
 **December 2 demo:** [Open Device Insight](https://kshaw-device-insight-demo.streamlit.app/). This separate public Streamlit Community Cloud app runs `device-insight/provider_app.py` from `checkpoint2-hosting`, independently of the Codespace. Hosted device entry, manual drafting, text download, and company search were verified on December 1. The owner configured the host's private API secret and live extraction succeeded on December 2. Rehearsal also exposed quote-validation and omitted-fact failures; the bounded repair and draft-schema revision are documented in the final-project guide. The existing research app and dashboard deployments are preserved. Vercel automatic deployments are disabled for `checkpoint2-hosting` only in `vercel.json`.

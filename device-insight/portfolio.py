@@ -51,6 +51,10 @@ def show_portfolio(root):
                 st.video(str(media/name))
         st.caption('December 2 recordings are retained as process evidence; they show the earlier interface and raw-account export limitation. The feedback table above describes the December 9 revision.')
     st.header('4 · Benchmark and what I learned')
+    benchmark_video=media/'final-benchmark-walkthrough.mp4'
+    if benchmark_video.exists():
+        st.video(str(benchmark_video))
+        st.caption('Recorded benchmark setup and status explanation. A blocked authentication check is not a completed evaluation.')
     st.write('Test design: the same 24 frozen fictional accounts and model are used for a single-prompt baseline and the guided pipeline (48 case-runs). Cases cover ordinary accounts, uncertainty, contradictions, missing facts, and adversarial instructions. Inspect tasks wrap the shared prompts, validators and deterministic rubric. This is a model/workflow evaluation, not a user study or clinical validation.')
     st.write('Criteria: field/status accuracy, valid structure and exact-quote grounding, missing-question F1, conflict detection, unsupported-field count, draft fidelity, task success, and latency. Human review is still needed for meaning and correct field placement. A safely blocked attempt can be a successful defense even if it does not produce a draft. Strict task success does not measure clinical safety.')
     result_path=root/'evaluation'/'final_benchmark.json'
@@ -72,13 +76,14 @@ def show_portfolio(root):
         st.download_button('Download benchmark evidence',result_path.read_bytes(),'device-insight-benchmark.json','application/json')
     else:
         st.warning('The full 24-case live comparison has not yet been saved here. December 2 demo observations and deterministic checks are not a substitute. No effectiveness percentage is claimed.')
+        st.write('December 9 access check: OpenAI rejected the key loaded in Codespaces with HTTP 401 before any benchmark cases were run. The separately configured website successfully extracted and drafted a fictional event that day. A working website key does not automatically configure the benchmark environment. The notebook, frozen cases, baseline, scoring and export code are ready; measured benchmark results and matched-pair human review remain incomplete.')
     st.write('What the live demonstrations established: the app could extract observations and preserve Unknown patient effects. The injection did not become a defect finding in the extracted checklist, but a quote landed in the wrong field and attack text survived in the old original-account export. That led to human correction controls and separating audit source from shareable summaries. Remaining priorities are semantic evaluation, broader dated/model-specific data, and user testing of manufacturer handoff.')
     st.header('Dataset, source, and reproduction')
     ml=json.loads((root/'evaluation'/'ml_results.json').read_text())
     st.write(f"Prepared sample: {ml['reports']} records, {ml['unique_narratives']} distinct narratives, {ml['features']} TF-IDF features; cosine silhouette {ml['silhouette']:.3f}. Duplicate-heavy clusters can reflect repeated manufacturer wording, not distinct failure mechanisms. Silhouette describes separation in this representation, not retrieval quality or medical validity.")
     st.markdown('[FDA MAUDE documentation](https://www.fda.gov/medical-devices/mandatory-reporting-requirements-manufacturers-importers-and-device-user-facilities/about-manufacturer-and-user-facility-device-experience-maude-database) · [Source repository]('+SOURCE+')')
     st.write('The bounded local join uses MDR_REPORT_KEY from files named device2025.zip and foitext2025.zip. It keeps one eligible narrative per key from a bounded scan, stopping at 300. Local archive provenance was not independently verified. Exact model/UDI, event dates, receipt dates, and event types were not retained. The sample is neither representative nor a current feed; no failure-rate, causality, or comparative safety inference is justified.')
-    files=['DATASET.md','local-reports.csv','local-subset-manifest.json','prepare_local_subset.py','evaluate_ml.py','provider_data.py','core.py','requirements.txt','requirements-inspect.txt','benchmark_cases.py','inspect_benchmark.py','summarize_inspect.py']
+    files=['DATASET.md','local-reports.csv','local-subset-manifest.json','prepare_local_subset.py','evaluate_ml.py','provider_data.py','core.py','requirements.txt','requirements-inspect.txt','benchmark_cases.py','benchmark.py','event_pipeline.py','api_config.py','inspect_benchmark.py','summarize_inspect.py','run_final_inspect.py','Device_Insight_Inspect_Benchmark.ipynb']
     bundle=io.BytesIO()
     with zipfile.ZipFile(bundle,'w',zipfile.ZIP_DEFLATED) as z:
         for name in files:

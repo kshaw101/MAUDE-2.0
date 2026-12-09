@@ -1,5 +1,7 @@
 # Device Insight — provider event documentation
 
+**Current December 9 submission:** see [FINAL_SUBMISSION.md](FINAL_SUBMISSION.md) and the [public portfolio](https://kshaw-device-insight-demo.streamlit.app/?view=portfolio). The dated audit below preserves the earlier process. Hosting and recordings are now available. The full live Inspect benchmark remains incomplete because the Codespaces API credential returned HTTP 401 on December 9; no full-run results are claimed.
+
 DESIGNTK 530 final prototype. Demo: December 2, 2026. Final materials: December 9, 2026.
 
 **December 2 reliability revision:** Live hosted rehearsal exposed two guarded failures: extraction paraphrased account text and draft arrangement omitted a supplied unknown detail. Extraction now prefers whole verbatim sentences and permits one repair request after a failed validation, with both attempts subject to the same exact-quote checks. Draft structured output now requires exactly one slot per supplied fact and explicitly lists the required fields, including No and Unknown. The original validators and honest fallback remain. Inspect uses the same retry, prompts, payload, and dynamic draft schema. This is a revision motivated by observed failures, not a completed 24-case effectiveness result; the maximum full-comparison request count is now 96.
