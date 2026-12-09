@@ -199,7 +199,7 @@ def draft_event(client, model, result):
     return proposed
 
 
-def render_draft(device, concern, account, facts, segments=None):
+def render_draft(device, concern, account, facts, segments=None, include_account=True):
     lines = ['EVENT DOCUMENTATION DRAFT — FOR PROVIDER REVIEW', 'Not a complete official form. Not submitted to FDA or any institution.',
              f"Device: {device['device']}", f"Company: {device['manufacturer']}", f"Identification basis: {device['basis']}", f'Concern selected: {concern} (not a confirmed finding)', '']
     lines.insert(5, 'Lot / batch number (provider-entered, optional): ' + device.get('lot_number', 'Not provided'))
@@ -208,8 +208,9 @@ def render_draft(device, concern, account, facts, segments=None):
     for k in order:
         f = facts[k]
         lines.append(f"{FIELDS[k]} [{f['status']}]: {f['value'] or 'Not answered'}")
-    lines += ['', 'Original provider account (preserved):', account,
-              '', 'Missing or uncertain information:']
+    if include_account:
+        lines += ['', 'Original provider account (preserved):', account]
+    lines += ['', 'Missing or uncertain information:']
     uncertain = [f"- {FIELDS[k]}: {f['status']}" for k, f in facts.items() if f['status'] in ('unknown', 'unanswered')]
     lines += uncertain or ['None marked in this limited checklist. This does not establish official reporting completeness.']
     lines += ['', 'Historical MAUDE evidence is excluded from this event draft. Review all wording and remove identifying information before sharing.']
@@ -218,7 +219,7 @@ def render_draft(device, concern, account, facts, segments=None):
 
 def confirm_device(state, device):
     if state.get('confirmed_device') != device:
-        for key in ('extraction', 'draft_text', 'draft_ready', 'history_result', 'history_answer', 'review_facts', 'history_signature'):
+        for key in ('extraction', 'draft_text', 'short_text', 'provider_additions', 'pending_addition', 'input_notices', 'draft_ready', 'history_result', 'history_answer', 'review_facts', 'history_signature'):
             state.pop(key, None)
         for key in list(state):
             if key.startswith(('follow_', 'review_')):
